@@ -1,23 +1,23 @@
-export const ok = (res, data = null, extra = {}, statusCode = 200) => {
+function sendSuccess(res, data = {}, meta = {}, statusCode = 200) {
   return res.status(statusCode).json({
     success: true,
     data,
-    ...extra,
+    meta,
   });
-};
+}
 
-export const created = (res, data = null, extra = {}) => {
-  return ok(res, data, extra, 201);
-};
-
-export const fail = (res, message = 'Request failed', statusCode = 400, details = null) => {
+function sendError(res, statusCode, code, message, details = undefined) {
+  const errorPayload = { code, message };
+  if (details !== undefined) {
+    errorPayload.details = details;
+  }
   return res.status(statusCode).json({
     success: false,
-    message,
-    ...(details ? { details } : {}),
+    error: errorPayload,
   });
-};
+}
 
-export const asyncHandler = (fn) => (req, res, next) => {
-  Promise.resolve(fn(req, res, next)).catch(next);
+module.exports = {
+  sendSuccess,
+  sendError,
 };

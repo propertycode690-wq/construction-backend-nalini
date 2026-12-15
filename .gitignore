@@ -1,6 +1,11 @@
 node_modules/
 .env
-uploads/
-dist/
+.env.*
+!.env.example
+uploads/*
+!uploads/.gitkeep
+*.sql
+*.dump
+*.bak
 coverage/
-*.log
+.DS_Store

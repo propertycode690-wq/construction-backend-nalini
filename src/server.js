@@ -1,18 +1,32 @@
-import app from './app.js';
-import { env } from './config/env.js';
-import { prisma } from './config/prisma.js';
+const { app } = require('./app');
+const { env } = require('./config/env');
+const { disconnectPrisma } = require('./config/prisma');
+const { ensureDatabaseReady } = require('./config/bootstrapDb');
 
-const startServer = async () => {
-  try {
-    await prisma.$connect();
-    console.log('Database connected successfully.');
-  } catch (error) {
-    console.warn('Database connection warning (check DATABASE_URL in .env):', error.message);
+async function startServer() {
+  await ensureDatabaseReady().catch((err) => {
+    console.error('[construction-new-backend] Database bootstrap error:', err.message);
+  });
+
+  const server = app.listen(env.port, () => {
+    console.log(
+      `[construction-new-backend] Listening on http://localhost:${env.port}/api/v1/health (${env.nodeEnv})`
+    );
+    if (env.warnings.length > 0) {
+      env.warnings.forEach((w) => console.warn(`[CONFIG NOTICE] ${w}`));
+    }
+  });
+
+  async function gracefulShutdown(signal) {
+    console.log(`[construction-new-backend] Received ${signal}. Shutting down cleanly...`);
+    server.close(async () => {
+      await disconnectPrisma();
+      process.exit(0);
+    });
   }
 
-  app.listen(env.port, () => {
-    console.log(`GW Manpower Backend running on http://localhost:${env.port}`);
-  });
-};
+  process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+  process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+}
 
 startServer();

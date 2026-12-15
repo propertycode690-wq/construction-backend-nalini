@@ -1,39 +1,64 @@
-import { Router } from 'express';
-import { authenticate } from '../../middlewares/auth.middleware.js';
-import { prisma } from '../../config/prisma.js';
-import { asyncHandler, ok } from '../../utils/apiResponse.js';
+const express = require('express');
+const { z } = require('zod');
+const { getPrismaClient } = require('../../config/prisma');
+const { PERMISSIONS } = require('../../constants/permissions');
+const { authenticate } = require('../../middleware/authenticate');
+const { requirePermission } = require('../../middleware/authorize');
+const { validate } = require('../../middleware/validate');
+const { asyncHandler } = require('../../utils/asyncHandler');
+const { sendSuccess } = require('../../utils/apiResponse');
 
-const router = Router();
+const router = express.Router();
 router.use(authenticate);
 
-router.get('/', asyncHandler(async (req, res) => {
-  const org = await prisma.organization.findUnique({
-    where: { id: req.user.organizationId },
-    select: { settings: true },
-  });
-  return ok(res, org?.settings || {});
-}));
+const updateSettingsSchema = z.object({
+  companyName: z.string().trim().min(1).max(160).optional(),
+  licenseNumber: z.string().trim().max(80).optional(),
+  primaryEmail: z.string().trim().email().optional(),
+  primaryPhone: z.string().trim().max(40).optional(),
+  headquarters: z.string().trim().max(250).optional(),
+  currency: z.string().trim().max(30).optional(),
+  fiscalYearStart: z.string().trim().max(30).optional(),
+  varianceAlertThresholdPercent: z.coerce.number().int().min(1).max(50).optional(),
+  requirePhotoOnMilestone: z.boolean().optional(),
+  notifyOnOverBudgetLineItem: z.boolean().optional(),
+  notifyStakeholdersWeeklyDigest: z.boolean().optional(),
+  autoRestrictUnassignedProperties: z.boolean().optional(),
+});
 
-router.put('/', asyncHandler(async (req, res) => {
-  const existing = await prisma.organization.findUnique({
-    where: { id: req.user.organizationId },
-    select: { settings: true },
-  });
-  const merged = { ...(existing?.settings || {}), ...(req.body || {}) };
-  await prisma.organization.update({
-    where: { id: req.user.organizationId },
-    data: { settings: merged },
-  });
-  return ok(res, merged);
-}));
+router.get(
+  '/',
+  requirePermission(PERMISSIONS.DASHBOARD_READ),
+  asyncHandler(async (_req, res) => {
+    const prisma = getPrismaClient();
+    const settings = await prisma.workspaceSetting.findUnique({
+      where: { id: 'default' },
+    });
+    return sendSuccess(res, { settings });
+  })
+);
 
-router.get('/master-currency', asyncHandler(async (req, res) => {
-  const org = await prisma.organization.findUnique({
-    where: { id: req.user.organizationId },
-    select: { settings: true },
-  });
-  const currency = org?.settings?.masterCurrency || 'USD ($) - US Dollar';
-  return ok(res, { currency });
-}));
+router.patch(
+  '/',
+  requirePermission(PERMISSIONS.SETTINGS_MANAGE),
+  validate({ body: updateSettingsSchema }),
+  asyncHandler(async (req, res) => {
+    const prisma = getPrismaClient();
+    const updated = await prisma.workspaceSetting.upsert({
+      where: { id: 'default' },
+      update: req.body,
+      create: {
+        id: 'default',
+        companyName: req.body.companyName || 'Crestline Residential Partners LLC',
+        licenseNumber: req.body.licenseNumber || 'TX-GC-884920',
+        primaryEmail: req.body.primaryEmail || 'operations@crestlinebuild.com',
+        primaryPhone: req.body.primaryPhone || '(512) 555-0100',
+        headquarters: req.body.headquarters || 'Austin, TX',
+        ...req.body,
+      },
+    });
+    return sendSuccess(res, { settings: updated });
+  })
+);
 
-export default router;
+module.exports = router;

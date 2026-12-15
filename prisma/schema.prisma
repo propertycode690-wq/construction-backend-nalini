@@ -7,534 +7,314 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-enum UserRole {
-  ADMIN
-  HR
-  MANAGER
-  EMPLOYEE
-}
-
-enum OrgStatus {
+enum UserStatus {
   ACTIVE
-  TRIAL
-  SUSPENDED
+  INACTIVE
+  INVITED
 }
 
-model Organization {
-  id               String             @id @default(cuid())
-  name             String
-  industry         String?
-  companySize      String?
-  country          String?
-  logoUrl          String?            @db.Text
-  status           OrgStatus          @default(ACTIVE)
-  plan             String             @default("Enterprise")
-  setupComplete    Boolean            @default(false)
-  settings         Json?
-  fieldConfig      Json?
-  customFields     Json?
-  users            User[]
-  departments      Department[]
-  locations        Location[]
-  shifts           Shift[]
-  overtimePolicies OvertimePolicy[]
-  roles            RoleDefinition[]
-  policies         Policy[]
-  workflows        ApprovalWorkflow[]
-  backups          BackupRecord[]
-  auditLogs        AuditLog[]
-  onboardingItems  OnboardingItem[]
-  announcements    Announcement[]
-  integrations     Integration[]
-  createdAt        DateTime           @default(now())
-  updatedAt        DateTime           @updatedAt
+enum PhotoStage {
+  BEFORE
+  DURING
+  COMPLETED_WORK
+  AFTER
+}
 
-  @@index([status])
-@@map("organization")
+model Role {
+  id          String           @id @default(cuid())
+  code        String           @unique
+  name        String
+  description String?          @db.Text
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  users       User[]
+  permissions RolePermission[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String           @id @default(cuid())
+  key         String           @unique
+  description String?
+  roles       RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
 }
 
 model User {
-  id                String             @id @default(cuid())
-  email             String             @unique
-  passwordHash      String
-  name              String
-  role              UserRole           @default(EMPLOYEE)
-  isActive          Boolean            @default(true)
-  status            String             @default("Active")
-  avatar            String?            @db.Text
-  organizationId    String?
-  organization      Organization?      @relation(fields: [organizationId], references: [id])
-  locationId        String?
-  location          Location?          @relation(fields: [locationId], references: [id])
-  customFields      Json?
-  lastLoginAt       DateTime?
-  employeeProfile   EmployeeProfile?
-  attendanceLogs    AttendanceLog[]
-  leaves            LeaveRequest[]
-  documents         EmployeeDocument[]
-  goals             PerformanceGoal[]
-  skills            EmployeeSkill[]
-  tickets           HelpDeskTicket[]
-  ticketMessages    TicketMessage[]
-  resignations          Resignation[]
-  incrementRequests     IncrementRequest[]
-  notifications         Notification[]
-  policyAcknowledgements PolicyAcknowledgement[]
-  createdAt             DateTime           @default(now())
-  updatedAt             DateTime           @updatedAt
-
-  @@index([organizationId, role])
-  @@map("user")
-}
-
-model EmployeeProfile {
-  id               String            @id @default(cuid())
-  userId           String            @unique
-  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  employeeId       String            @unique
-  fullName         String
-  phone            String?
-  designation      String?
-  joiningDate      DateTime?
-  employmentType   String            @default("Full-time")
-  baseSalary       Float             @default(0)
-  departmentId     String?
-  department       Department?       @relation(fields: [departmentId], references: [id])
-  locationId       String?
-  location         Location?         @relation(fields: [locationId], references: [id])
-  managerId        String?
-  shiftId          String?
-  shift            Shift?            @relation(fields: [shiftId], references: [id])
-  overtimePolicyId String?
-  overtimePolicy   OvertimePolicy?   @relation(fields: [overtimePolicyId], references: [id])
-  assignedTasks    Task[]
-  reviews          PerformanceReview[]
-  createdAt        DateTime          @default(now())
-  updatedAt        DateTime          @updatedAt
-  @@map("employeeprofile")
-}
-
-model Department {
-  id             String            @id @default(cuid())
-  organizationId String
-  organization   Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  name           String
-  code           String
-  head           String?
-  description    String?           @db.Text
-  color          String            @default("#4f46e5")
-  status         String            @default("Active")
-  employees      EmployeeProfile[]
-  createdAt      DateTime          @default(now())
-  updatedAt      DateTime          @updatedAt
-@@map("department")
-}
-
-model Location {
-  id                   String            @id @default(cuid())
-  organizationId       String
-  organization         Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  name                 String
-  code                 String
-  head                 String?
-  address              String?
-  city                 String?
-  state                String?
-  country              String?
-  latitude             Float?
-  longitude            Float?
-  geofenceRadiusMeters Int               @default(250)
-  color                String            @default("#4f46e5")
-  status               String            @default("Active")
-  description          String?           @db.Text
-  users                User[]
-  employees            EmployeeProfile[]
-  attendanceLogs       AttendanceLog[]
-  createdAt            DateTime          @default(now())
-  updatedAt            DateTime          @updatedAt
-  @@map("location")
-}
-
-model Shift {
-  id               String            @id @default(cuid())
-  organizationId   String
-  organization     Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  id               String               @id @default(cuid())
   name             String
-  startTime        String
-  endTime          String
-  breakDurationMin Int               @default(60)
-  workingHoursMin  Int               @default(480)
-  graceInMin       Int               @default(15)
-  graceOutMin      Int               @default(15)
-  isDefault        Boolean           @default(false)
-  employees        EmployeeProfile[]
-  createdAt        DateTime          @default(now())
-  updatedAt        DateTime          @updatedAt
-  @@map("shift")
+  email            String               @unique
+  phone            String?
+  title            String?
+  specialty        String?
+  avatar           String?
+  passwordHash     String
+  roleId           String
+  status           UserStatus           @default(ACTIVE)
+  lastLoginAt      DateTime?
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+  role             Role                 @relation(fields: [roleId], references: [id])
+  propertyAccesses UserPropertyAccess[] @relation("UserAccess")
+  grantedAccesses  UserPropertyAccess[] @relation("GrantedByAccess")
+  managedProjects  Project[]            @relation("ProjectManagerUser")
+  createdRepairItems RepairItem[]       @relation("RepairItemCreator")
+  uploadedPhotos   Photo[]              @relation("PhotoUploader")
+  createdThreads   MessageThread[]      @relation("ThreadCreator")
+  sentMessages     Message[]            @relation("MessageSender")
+  auditLogs        AuditLog[]           @relation("AuditActor")
+
+  @@index([roleId])
+  @@index([status])
+  @@map("users")
 }
 
-model OvertimePolicy {
-  id                 String            @id @default(cuid())
-  organizationId     String
-  organization       Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  name               String
-  minOvertimeMin     Int               @default(30)
-  maxOvertimeMin     Int               @default(240)
-  weekdayMultiplier  Float             @default(1.5)
-  weekendMultiplier  Float             @default(2.0)
-  holidayMultiplier  Float             @default(2.5)
-  isDefault          Boolean           @default(false)
-  employees          EmployeeProfile[]
-  createdAt          DateTime          @default(now())
-  updatedAt          DateTime          @updatedAt
- @@map("overtimepolicy")
+model Property {
+  id                     String               @id @default(cuid())
+  name                   String
+  addressLine1           String
+  addressLine2           String?
+  city                   String
+  state                  String
+  postalCode             String
+  country                String               @default("US")
+  propertyType           String               @default("Single Family Residence")
+  status                 String               @default("Planning")
+  bedrooms               Int                  @default(3)
+  bathrooms              Decimal              @default(2.0) @db.Decimal(4, 1)
+  yearBuilt              Int                  @default(2000)
+  originalSquareFeet     Int                  @default(2000)
+  renovatedSquareFeet    Int?
+  lotSize                String?
+  renovationStartDate    DateTime?
+  targetCompletionDate   DateTime?
+  purchasePrice          Decimal              @default(0.00) @db.Decimal(14, 2)
+  asIsValue              Decimal?             @db.Decimal(14, 2)
+  afterRepairValue       Decimal              @default(0.00) @db.Decimal(14, 2)
+  rehabBudget            Decimal              @default(0.00) @db.Decimal(14, 2)
+  holdingCostsMonthly    Decimal              @default(0.00) @db.Decimal(12, 2)
+  financingType          String?
+  finishedBasement       Boolean              @default(false)
+  pool                   Boolean              @default(false)
+  cabana                 Boolean              @default(false)
+  adu                    Boolean              @default(false)
+  boatStorage            Boolean              @default(false)
+  amenitiesJson          String?              @db.Text
+  notes                  String?              @db.Text
+  coverPhotoUrl          String?              @db.Text
+  archivedAt             DateTime?
+  createdAt              DateTime             @default(now())
+  updatedAt              DateTime             @updatedAt
+  userAccesses           UserPropertyAccess[]
+  projects               Project[]
+  photos                 Photo[]
+  messageThreads         MessageThread[]
+  messages               Message[]
+
+  @@index([status])
+  @@index([archivedAt])
+  @@map("properties")
 }
 
-model AttendanceLog {
-  id                     String    @id @default(cuid())
-  userId                 String
-  user                   User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  locationId             String?
-  location               Location? @relation(fields: [locationId], references: [id])
-  date                   String
-  clockIn                DateTime
-  clockOut               DateTime?
-  status                 String    @default("Present")
-  mode                   String    @default("App Geo Check-in")
-  latitude               Float?
-  longitude              Float?
-  geofenceStatus         String?
-  geofenceDistanceMeters Int?
-  photoProof             String?   @db.LongText
-  notes                  String?   @db.Text
-  createdAt              DateTime  @default(now())
-  updatedAt              DateTime  @updatedAt
-
-  @@index([userId, date])
-  @@index([locationId, date])
-@@map("attendancelog")
-}
-
-model LeaveRequest {
-  id           String   @id @default(cuid())
-  userId       String
-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  leaveType    String
-  startDate    DateTime
-  endDate      DateTime
-  totalDays    Float
-  reason       String?  @db.Text
-  status       String   @default("PENDING")
-  reviewerNote String?  @db.Text
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
-
-  @@index([userId, status])
-  @@map("leaverequest")
-}
-
-model Task {
-  id          String           @id @default(cuid())
-  title       String
-  description String?          @db.Text
-  priority    String           @default("Medium")
-  status      String           @default("Pending")
-  dueDate     DateTime?
-  assigneeId  String?
-  assignee    EmployeeProfile? @relation(fields: [assigneeId], references: [id])
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
-  @@map("task")
-}
-
-model EmployeeDocument {
-  id         String   @id @default(cuid())
-  userId     String
-  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  name       String
-  category   String   @default("Other")
-  size       String?
-  fileUrl    String   @db.Text
-  uploadedBy String   @default("Employee")
-  createdAt  DateTime @default(now())
- @@map("employeedocument")
-}
-
-model PerformanceGoal {
-  id        String    @id @default(cuid())
-  userId    String
-  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  title     String
-  category  String    @default("Operations")
-  priority  String    @default("Medium")
-  progress  Int       @default(0)
-  status    String    @default("On Track")
-  dueDate   DateTime?
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
- @@map("performancegoal")
-}
-
-model EmployeeSkill {
-  id        String   @id @default(cuid())
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  name      String
-  level     Int      @default(50)
-  category  String   @default("General")
-  createdAt DateTime @default(now())
-@@map("employeeskill")
-}
-
-model PerformanceReview {
-  id         String          @id @default(cuid())
-  employeeId String
-  employee   EmployeeProfile @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  reviewer   String
-  period     String
-  rating     String          @default("0")
-  text       String          @db.Text
-  createdAt  DateTime        @default(now())
-  updatedAt  DateTime        @updatedAt
-  @@map("performancereview")
-}
-
-model HelpDeskTicket {
-  id        String          @id @default(cuid())
-  userId    String
-  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  subject   String
-  category  String          @default("General")
-  priority  String          @default("Medium")
-  status    String          @default("Open")
-  messages  TicketMessage[]
-  createdAt DateTime        @default(now())
-  updatedAt DateTime        @updatedAt
-  @@map("helpdeskticket")
-}
-
-model TicketMessage {
-  id         String         @id @default(cuid())
-  ticketId   String
-  ticket     HelpDeskTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
-  senderId   String?
-  sender     User?          @relation(fields: [senderId], references: [id])
-  senderName String
-  senderRole String?
-  text       String         @db.Text
-  attachment String?        @db.Text
-  createdAt  DateTime       @default(now())
- @@map("ticketmessage")
-}
-
-model Policy {
-  id               String                  @id @default(cuid())
-  organizationId   String
-  organization     Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  title            String
-  category         String
-  version          String                  @default("1.0")
-  effectiveDate    DateTime?
-  status           String                  @default("Active")
-  mandatory        Boolean                 @default(true)
-  summary          String?                 @db.Text
-  acknowledgements PolicyAcknowledgement[]
-  createdAt        DateTime                @default(now())
-  updatedAt        DateTime                @updatedAt
-
-  @@index([organizationId, status])
- @@map("policy")
-}
-
-model RoleDefinition {
-  id             String       @id @default(cuid())
-  organizationId String
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  name           String
-  description    String?      @db.Text
-  permissions    Json?
-  isSystem       Boolean      @default(false)
-  archived       Boolean      @default(false)
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
-@@map("roledefinition")
-}
-
-model Resignation {
-  id              String    @id @default(cuid())
-  userId          String
-  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  reason          String    @db.Text
-  lastWorkingDate DateTime?
-  status          String    @default("Submitted")
-  clearanceStatus Json?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
- @@map("resignation")
-}
-
-model IncrementRequest {
+model UserPropertyAccess {
   id              String   @id @default(cuid())
   userId          String
-  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  currentSalary   Float?
-  requestedAmount Float
-  reason          String?  @db.Text
-  status          String   @default("Pending")
+  propertyId      String
+  grantedByUserId String?
   createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
-@@map("incrementrequest")
+  user            User     @relation("UserAccess", fields: [userId], references: [id], onDelete: Cascade)
+  property        Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  grantedBy       User?    @relation("GrantedByAccess", fields: [grantedByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, propertyId])
+  @@index([propertyId])
+  @@map("user_property_access")
 }
 
-model ApprovalWorkflow {
-  id             String       @id @default(cuid())
-  organizationId String
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  name           String
-  module         String
-  isActive       Boolean      @default(true)
-  status         String       @default("ACTIVE")
-  version        Int          @default(1)
-  steps          Json?
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
- @@map("approvalworkflow")
+model Project {
+  id                   String             @id @default(cuid())
+  propertyId           String
+  name                 String
+  projectType          String             @default("Interior Renovation")
+  status               String             @default("Planning")
+  priority             String             @default("Medium")
+  projectManagerUserId String?
+  managerName          String?
+  managerPhone         String?
+  managerEmail         String?
+  startDate            DateTime?
+  targetCompletionDate DateTime?
+  actualCompletionDate DateTime?
+  completionPercent    Int                @default(0)
+  permitNumber         String?
+  contractor           String?
+  description          String?            @db.Text
+  archivedAt           DateTime?
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+  property             Property           @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  projectManager       User?              @relation("ProjectManagerUser", fields: [projectManagerUserId], references: [id], onDelete: SetNull)
+  milestones           ProjectMilestone[]
+  repairItems          RepairItem[]
+  photos               Photo[]
+  messageThreads       MessageThread[]
+  messages             Message[]
+
+  @@index([propertyId])
+  @@index([projectManagerUserId])
+  @@index([status])
+  @@map("projects")
 }
 
-model Notification {
-  id        String   @id @default(cuid())
-  userId    String?
-  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+model ProjectMilestone {
+  id        String    @id @default(cuid())
+  projectId String
   title     String
-  message   String   @db.Text
-  isRead    Boolean  @default(false)
-  createdAt DateTime @default(now())
-@@map("notification")
+  status    String    @default("Pending")
+  dueDate   DateTime?
+  sortOrder Int       @default(0)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  project   Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@map("project_milestones")
+}
+
+model RepairItem {
+  id              String    @id @default(cuid())
+  projectId       String
+  category        String
+  name            String
+  description     String?   @db.Text
+  vendor          String?
+  estimatedCost   Decimal   @db.Decimal(14, 2)
+  finalCost       Decimal?  @db.Decimal(14, 2)
+  status          String    @default("Estimated")
+  completedAt     DateTime?
+  createdByUserId String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  project         Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdBy       User?     @relation("RepairItemCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  photos          Photo[]
+
+  @@index([projectId])
+  @@index([status])
+  @@map("repair_items")
+}
+
+model Photo {
+  id               String      @id @default(cuid())
+  propertyId       String
+  projectId        String?
+  repairItemId     String?
+  stage            PhotoStage  @default(DURING)
+  title            String
+  caption          String?     @db.Text
+  room             String?
+  takenDate        DateTime    @default(now())
+  storageKey       String?
+  externalUrl      String?     @db.Text
+  originalFileName String?
+  mimeType         String?
+  fileSize         Int?
+  uploadedByUserId String?
+  createdAt        DateTime    @default(now())
+  property         Property    @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  project          Project?    @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  repairItem       RepairItem? @relation(fields: [repairItemId], references: [id], onDelete: SetNull)
+  uploadedBy       User?       @relation("PhotoUploader", fields: [uploadedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([propertyId])
+  @@index([projectId])
+  @@index([repairItemId])
+  @@index([stage])
+  @@map("photos")
+}
+
+model MessageThread {
+  id              String    @id @default(cuid())
+  propertyId      String
+  projectId       String?
+  subject         String
+  tag             String    @default("General")
+  createdByUserId String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  property        Property  @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  project         Project?  @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  createdBy       User?     @relation("ThreadCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  messages        Message[]
+
+  @@index([propertyId])
+  @@index([projectId])
+  @@map("message_threads")
+}
+
+model Message {
+  id           String        @id @default(cuid())
+  threadId     String
+  propertyId   String
+  projectId    String?
+  senderUserId String
+  body         String        @db.Text
+  editedAt     DateTime?
+  deletedAt    DateTime?
+  createdAt    DateTime      @default(now())
+  thread       MessageThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  property     Property      @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  project      Project?      @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  sender       User          @relation("MessageSender", fields: [senderUserId], references: [id], onDelete: Cascade)
+
+  @@index([threadId, createdAt])
+  @@index([propertyId, createdAt])
+  @@index([senderUserId])
+  @@map("messages")
+}
+
+model WorkspaceSetting {
+  id                              String   @id @default("default")
+  companyName                     String
+  licenseNumber                   String
+  primaryEmail                    String
+  primaryPhone                    String
+  headquarters                    String
+  currency                        String   @default("USD ($)")
+  fiscalYearStart                 String   @default("January")
+  varianceAlertThresholdPercent   Int      @default(5)
+  requirePhotoOnMilestone         Boolean  @default(true)
+  notifyOnOverBudgetLineItem      Boolean  @default(true)
+  notifyStakeholdersWeeklyDigest  Boolean  @default(true)
+  autoRestrictUnassignedProperties Boolean @default(true)
+  updatedAt                       DateTime @updatedAt
+
+  @@map("workspace_settings")
 }
 
 model AuditLog {
-  id             String        @id @default(cuid())
-  organizationId String?
-  organization   Organization? @relation(fields: [organizationId], references: [id])
-  action         String
-  module         String
-  level          String        @default("INFO")
-  actor          String
-  details        String?       @db.Text
-  createdAt      DateTime      @default(now())
- @@map("auditlog")
-}
+  id           String   @id @default(cuid())
+  actorUserId  String?
+  action       String
+  entityType   String
+  entityId     String
+  metadataJson String?  @db.Text
+  createdAt    DateTime @default(now())
+  actor        User?    @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
 
-model BackupRecord {
-  id              String       @id @default(cuid())
-  organizationId  String
-  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  type            String       @default("DATA_AND_DOCUMENTS")
-  status          String       @default("COMPLETED")
-  fileSize        Int          @default(0)
-  recordCounts    Json?
-  includedModules Json?
-  checksumSha256  String?
-  storageProvider String       @default("LOCAL")
-  createdAt       DateTime     @default(now())
-@@map("backuprecord")
-}
-
-model OnboardingItem {
-  id             String       @id @default(cuid())
-  organizationId String
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  name           String
-  email          String
-  role           String?
-  department     String?
-  location       String?
-  joiningDate    DateTime?
-  status         String       @default("In Progress")
-  progress       Int          @default(0)
-  checklist      Json?
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
-
-  @@index([organizationId, status])
-  @@map("onboardingitem")
-}
-
-model Announcement {
-  id             String       @id @default(cuid())
-  organizationId String
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  title          String
-  content        String       @db.Text
-  author         String?
-  category       String       @default("General")
-  priority       String       @default("Normal")
-  createdAt      DateTime     @default(now())
-
-  @@index([organizationId, createdAt])
- @@map("announcement")
-}
-
-model PolicyAcknowledgement {
-  id             String   @id @default(cuid())
-  policyId       String
-  policy         Policy   @relation(fields: [policyId], references: [id], onDelete: Cascade)
-  userId         String
-  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  acknowledgedAt DateTime @default(now())
-
-  @@unique([policyId, userId])
- @@map("policyacknowledgement")
-}
-
-model Integration {
-  id             String       @id @default(cuid())
-  organizationId String
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  name           String
-  provider       String
-  status         String       @default("Disconnected")
-  config         Json?
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
-
-  @@index([organizationId])
- @@map("integration")
-}
-
-model DemoRequest {
-  id          String   @id @default(cuid())
-  name        String
-  email       String
-  company     String?
-  phone       String?
-  teamSize    String?
-  notes       String?  @db.Text
-  status      String   @default("Scheduled")
-  createdAt   DateTime @default(now())
- @@map("demorequest")
-}
-
-model ContactInquiry {
-  id        String   @id @default(cuid())
-  name      String
-  email     String
-  subject   String?
-  message   String   @db.Text
-  status    String   @default("Received")
-  createdAt DateTime @default(now())
- @@map("contactinquiry")
-}
-
-
-model PasswordResetToken {
-  id        String   @id @default(cuid())
-  userId    String
-  tokenHash String   @unique
-  expiresAt DateTime
-  usedAt    DateTime?
-  createdAt DateTime @default(now())
-
-  @@index([userId])
- @@map("passwordresettoken")
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
 }

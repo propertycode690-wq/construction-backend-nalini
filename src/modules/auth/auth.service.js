@@ -1,42 +1,57 @@
-import bcrypt from 'bcryptjs';
-import { prisma } from '../../config/prisma.js';
-import { signToken } from '../../utils/jwt.js';
-import { serializeUser } from '../../utils/serializers.js';
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
+const { z } = require('zod');
+const { env } = require('../../config/env');
+const { getPrismaClient } = require('../../config/prisma');
+const { AppError } = require('../../utils/AppError');
+const { serializeUser } = require('../../utils/serializers');
 
-export const loginUser = async ({ email, password }) => {
-  const normalizedEmail = String(email || '').trim().toLowerCase();
+const loginSchema = z.object({
+  email: z.string().trim().email(),
+  password: z.string().min(1),
+});
+
+const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1),
+  newPassword: z.string().min(8).max(128),
+});
+
+function signAccessToken(user) {
+  return jwt.sign(
+    {
+      sub: user.id,
+      role: user.role.code,
+    },
+    env.jwtAccessSecret,
+    { expiresIn: env.jwtAccessExpiresIn }
+  );
+}
+
+async function loginWithCredentials({ email, password }) {
+  const prisma = getPrismaClient();
   const user = await prisma.user.findUnique({
-    where: { email: normalizedEmail },
+    where: { email: email.toLowerCase() },
     include: {
-      organization: true,
-      location: true,
-      employeeProfile: { include: { department: true, location: true, shift: true } },
+      role: {
+        include: {
+          permissions: { include: { permission: true } },
+        },
+      },
+      propertyAccesses: { select: { propertyId: true } },
     },
   });
 
   if (!user) {
-    const err = new Error('Invalid email or password');
-    err.statusCode = 401;
-    throw err;
+    throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid email or password.');
   }
 
-  if (!user.isActive) {
-    const err = new Error('Your account has been deactivated. Contact your administrator.');
-    err.statusCode = 403;
-    throw err;
+  if (user.status !== 'ACTIVE') {
+    throw new AppError(403, 'USER_INACTIVE', 'This account is inactive.');
   }
 
-  if (user.role === 'SUPERADMIN' || user.role === 'CANDIDATE') {
-    const err = new Error('This role is disabled.');
-    err.statusCode = 403;
-    throw err;
-  }
-
-  const isMatch = await bcrypt.compare(String(password || ''), user.passwordHash);
-  if (!isMatch) {
-    const err = new Error('Invalid email or password');
-    err.statusCode = 401;
-    throw err;
+  const valid = await bcrypt.compare(password, user.passwordHash);
+  if (!valid) {
+    throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid email or password.');
   }
 
   await prisma.user.update({
@@ -44,48 +59,57 @@ export const loginUser = async ({ email, password }) => {
     data: { lastLoginAt: new Date() },
   });
 
-  const token = signToken({
-    userId: user.id,
-    role: user.role,
-    organizationId: user.organizationId,
+  const token = signAccessToken(user);
+  return {
+    token,
+    user: serializeUser(user),
+  };
+}
+
+async function getCurrentUserProfile(userId) {
+  const prisma = getPrismaClient();
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    include: {
+      role: {
+        include: {
+          permissions: { include: { permission: true } },
+        },
+      },
+      propertyAccesses: { select: { propertyId: true } },
+    },
   });
+  if (!user) {
+    throw new AppError(404, 'NOT_FOUND', 'User not found.');
+  }
+  return serializeUser(user);
+}
 
-  return { token, user: serializeUser(user) };
-};
-
-export const registerUser = async ({ email, password, name, role = 'CANDIDATE', organizationId = null, allowPrivileged = false }) => {
-  const normalizedEmail = String(email || '').trim().toLowerCase();
-  const existing = await prisma.user.findUnique({ where: { email: normalizedEmail } });
-  if (existing) {
-    const err = new Error('Email is already registered');
-    err.statusCode = 409;
-    throw err;
+async function changePassword(userId, { currentPassword, newPassword }) {
+  const prisma = getPrismaClient();
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) {
+    throw new AppError(404, 'NOT_FOUND', 'User not found.');
   }
 
-  const passwordHash = await bcrypt.hash(String(password || 'Password@123'), 10);
-  const requestedRole = String(role || 'EMPLOYEE').toUpperCase();
-  const upperRole = allowPrivileged ? requestedRole : 'EMPLOYEE';
-  const displayName = name || normalizedEmail.split('@')[0];
+  const matches = await bcrypt.compare(currentPassword, user.passwordHash);
+  if (!matches) {
+    throw new AppError(400, 'INVALID_PASSWORD', 'Current password is incorrect.');
+  }
 
-  const user = await prisma.user.create({
-    data: {
-      email: normalizedEmail,
-      passwordHash,
-      name: displayName,
-      role: upperRole,
-      organizationId,
-    },
-    include: {
-      organization: true,
-      employeeProfile: true,
-    },
+  const newHash = await bcrypt.hash(newPassword, 10);
+  await prisma.user.update({
+    where: { id: userId },
+    data: { passwordHash: newHash },
   });
 
-  const token = signToken({
-    userId: user.id,
-    role: user.role,
-    organizationId: user.organizationId,
-  });
+  return { changed: true };
+}
 
-  return { token, user: serializeUser(user) };
+module.exports = {
+  loginSchema,
+  changePasswordSchema,
+  loginWithCredentials,
+  getCurrentUserProfile,
+  changePassword,
 };

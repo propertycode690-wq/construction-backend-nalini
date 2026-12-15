@@ -1,34 +1,26 @@
-import { Router } from 'express';
-import authRoutes from '../modules/auth/auth.routes.js';
-import publicRoutes from '../modules/public/public.routes.js';
-import adminRoutes from '../modules/admin/admin.routes.js';
-import hrRoutes from '../modules/hr/hr.routes.js';
-import managerRoutes from '../modules/manager/manager.routes.js';
-import employeeRoutes from '../modules/employee/employee.routes.js';
-import notificationRoutes from '../modules/notifications/notification.routes.js';
-import settingsRoutes from '../modules/settings/settings.routes.js';
-import workflowRoutes from '../modules/workflows/workflow.routes.js';
-import uploadRoutes from '../modules/upload/upload.routes.js';
-import backupRoutes from '../modules/backups/backup.routes.js';
-import importRoutes from '../modules/import/import.routes.js';
+const express = require('express');
+const healthRoutes = require('./health.routes');
+const authRoutes = require('../modules/auth/auth.routes');
+const dashboardRoutes = require('../modules/dashboard/dashboard.routes');
+const propertiesRoutes = require('../modules/properties/properties.routes');
+const projectsRoutes = require('../modules/projects/projects.routes');
+const budgetsRoutes = require('../modules/budgets/budgets.routes');
+const photosRoutes = require('../modules/photos/photos.routes');
+const messagesRoutes = require('../modules/messages/messages.routes');
+const usersRoutes = require('../modules/users/users.routes');
+const settingsRoutes = require('../modules/settings/settings.routes');
 
-const router = Router();
+const router = express.Router();
 
-router.get('/health', (_req, res) => {
-  res.json({ success: true, message: 'GW Manpower API is running' });
-});
-
+router.use('/health', healthRoutes);
 router.use('/auth', authRoutes);
-router.use('/public', publicRoutes);
-router.use('/admin', adminRoutes);
-router.use('/hr', hrRoutes);
-router.use('/manager', managerRoutes);
-router.use('/employee', employeeRoutes);
-router.use('/notifications', notificationRoutes);
+router.use('/dashboard', dashboardRoutes);
+router.use('/properties', propertiesRoutes);
+router.use('/projects', projectsRoutes);
+router.use('/', budgetsRoutes);
+router.use('/', photosRoutes);
+router.use('/', messagesRoutes);
+router.use('/users', usersRoutes);
 router.use('/settings', settingsRoutes);
-router.use('/workflows', workflowRoutes);
-router.use('/upload', uploadRoutes);
-router.use('/backups', backupRoutes);
-router.use('/import', importRoutes);
 
-export default router;
+module.exports = router;

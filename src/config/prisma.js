@@ -1,13 +1,30 @@
-import { PrismaClient } from '@prisma/client';
+const { env } = require('./env');
 
-const globalForPrisma = globalThis;
+let prismaInstance = null;
 
-export const prisma =
-  globalForPrisma.__prisma ||
-  new PrismaClient({
+function getPrismaClient() {
+  if (prismaInstance) {
+    return prismaInstance;
+  }
+
+  // eslint-disable-next-line global-require
+  const { PrismaClient } = require('@prisma/client');
+  prismaInstance = new PrismaClient({
+    datasources: env.databaseUrl ? { db: { url: env.databaseUrl } } : undefined,
     log: process.env.NODE_ENV === 'development' ? ['warn', 'error'] : ['error'],
   });
 
-if (process.env.NODE_ENV !== 'production') {
-  globalForPrisma.__prisma = prisma;
+  return prismaInstance;
 }
+
+async function disconnectPrisma() {
+  if (prismaInstance) {
+    await prismaInstance.$disconnect();
+    prismaInstance = null;
+  }
+}
+
+module.exports = {
+  getPrismaClient,
+  disconnectPrisma,
+};
