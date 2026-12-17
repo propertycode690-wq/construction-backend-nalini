@@ -43,6 +43,9 @@ async function seedRolesAndPermissions(prismaClient) {
 }
 
 async function seedDatabase(prismaClient, options = { updateDemoPasswords: false }) {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Demo seeding is disabled in production.');
+  }
   console.log('[seed] Seeding construction-new database...');
 
   const roles = await seedRolesAndPermissions(prismaClient);
@@ -692,5 +695,6 @@ if (require.main === module) {
 }
 
 module.exports = {
+  seedRolesAndPermissions,
   seedDatabase,
 };

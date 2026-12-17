@@ -111,23 +111,20 @@ async function ensureDatabaseReady() {
   }
 
   if (userCount === 0) {
-    console.log(
-      '[construction-new-backend] Empty users table detected. Seeding initial roles, properties, projects, budgets & users...'
-    );
     // eslint-disable-next-line global-require
-    const { seedDatabase } = require('../../prisma/seed');
+    const { seedRolesAndPermissions, seedDatabase } = require('../../prisma/seed');
     const prisma = getPrismaClient();
-    await seedDatabase(prisma);
-  } else {
-    // If seeded demo accounts still carry the legacy generic Password123! hash, upgrade them to role-specific passwords
-    // eslint-disable-next-line global-require
-    const bcrypt = require('bcryptjs');
-    const prisma = getPrismaClient();
-    const adminUser = await prisma.user.findUnique({ where: { id: 'usr-1' } });
-    if (adminUser && (await bcrypt.compare('Password123!', adminUser.passwordHash))) {
-      // eslint-disable-next-line global-require
-      const { seedDatabase } = require('../../prisma/seed');
-      await seedDatabase(prisma, { updateDemoPasswords: true });
+
+    if (process.env.NODE_ENV === 'development' && process.env.ALLOW_DEMO_SEED === 'true') {
+      console.log(
+        '[construction-new-backend] Empty users table detected with ALLOW_DEMO_SEED=true. Seeding demo dataset...'
+      );
+      await seedDatabase(prisma);
+    } else {
+      console.log(
+        '[construction-new-backend] Empty users table detected. Ensuring system roles & permissions only (demo data seeding disabled).'
+      );
+      await seedRolesAndPermissions(prisma);
     }
   }
 

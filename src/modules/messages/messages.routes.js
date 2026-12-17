@@ -49,11 +49,17 @@ router.get(
           where: { deletedAt: null },
           orderBy: { createdAt: 'asc' },
         },
+        readStates: {
+          where: { userId: req.user.id },
+          select: { lastReadAt: true },
+        },
       },
       orderBy: { updatedAt: 'desc' },
     });
 
-    return sendSuccess(res, { threads: threads.map(serializeThread) });
+    return sendSuccess(res, {
+      threads: threads.map((thread) => serializeThread(thread, req.user.id)),
+    });
   })
 );
 
@@ -101,7 +107,12 @@ router.post(
       include: { messages: { orderBy: { createdAt: 'asc' } } },
     });
 
-    return sendSuccess(res, { thread: serializeThread(thread) }, {}, 201);
+    return sendSuccess(
+      res,
+      { thread: serializeThread(thread, req.user.id) },
+      {},
+      201
+    );
   })
 );
 
@@ -118,11 +129,17 @@ router.get(
           where: { deletedAt: null },
           orderBy: { createdAt: 'asc' },
         },
+        readStates: {
+          where: { userId: req.user.id },
+          select: { lastReadAt: true },
+        },
       },
       orderBy: { updatedAt: 'desc' },
     });
 
-    return sendSuccess(res, { threads: threads.map(serializeThread) });
+    return sendSuccess(res, {
+      threads: threads.map((thread) => serializeThread(thread, req.user.id)),
+    });
   })
 );
 
@@ -191,7 +208,48 @@ router.post(
       });
     });
 
-    return sendSuccess(res, { thread: serializeThread(updatedThread) }, {}, 201);
+    return sendSuccess(
+      res,
+      { thread: serializeThread(updatedThread, req.user.id) },
+      {},
+      201
+    );
+  })
+);
+
+router.post(
+  '/messages/threads/:threadId/read',
+  requirePermission(PERMISSIONS.MESSAGE_READ),
+  requirePropertyAccess(async (req, prisma) => {
+    const thread = await prisma.messageThread.findUnique({
+      where: { id: req.params.threadId },
+      select: { propertyId: true },
+    });
+    return thread?.propertyId || null;
+  }),
+  asyncHandler(async (req, res) => {
+    const prisma = getPrismaClient();
+    const lastReadAt = new Date();
+    await prisma.messageThreadRead.upsert({
+      where: {
+        userId_threadId: {
+          userId: req.user.id,
+          threadId: req.params.threadId,
+        },
+      },
+      create: {
+        userId: req.user.id,
+        threadId: req.params.threadId,
+        lastReadAt,
+      },
+      update: { lastReadAt },
+    });
+
+    return sendSuccess(res, {
+      threadId: req.params.threadId,
+      lastReadAt: lastReadAt.toISOString(),
+      unread: false,
+    });
   })
 );
 

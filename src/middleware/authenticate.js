@@ -8,9 +8,6 @@ function extractBearerToken(req) {
   if (authHeader && authHeader.startsWith('Bearer ')) {
     return authHeader.slice(7).trim();
   }
-  if (req.query && typeof req.query.token === 'string' && req.query.token.trim()) {
-    return req.query.token.trim();
-  }
   return null;
 }
 

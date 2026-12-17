@@ -140,36 +140,55 @@ router.post(
       },
     ];
 
-    const created = await prisma.project.create({
-      data: {
-        propertyId: prop.id,
-        name: b.name,
-        projectType: b.projectType || b.type || 'Interior Renovation',
-        status: b.status || 'Planning',
-        priority: b.priority || 'Medium',
-        projectManagerUserId: managerRecord?.id || null,
-        managerName: managerRecord?.name || null,
-        managerPhone: managerRecord?.phone || null,
-        managerEmail: managerRecord?.email || null,
-        startDate: parseDateOrNull(b.startDate),
-        targetCompletionDate: parseDateOrNull(b.targetCompletionDate || b.endDate),
-        completionPercent: b.completionPercent ?? 0,
-        permitNumber: b.permitNumber || null,
-        contractor: b.contractor || null,
-        description: b.description || null,
-        milestones: {
-          create: defaultMilestones.map((m, idx) => ({
-            title: m.title,
-            status: m.status || 'Pending',
-            dueDate: parseDateOrNull(m.dueDate),
-            sortOrder: idx + 1,
-          })),
+    const created = await prisma.$transaction(async (tx) => {
+      if (managerRecord?.id) {
+        await tx.userPropertyAccess.upsert({
+          where: {
+            userId_propertyId: {
+              userId: managerRecord.id,
+              propertyId: prop.id,
+            },
+          },
+          update: {},
+          create: {
+            userId: managerRecord.id,
+            propertyId: prop.id,
+            grantedByUserId: req.user.id,
+          },
+        });
+      }
+
+      return tx.project.create({
+        data: {
+          propertyId: prop.id,
+          name: b.name,
+          projectType: b.projectType || b.type || 'Interior Renovation',
+          status: b.status || 'Planning',
+          priority: b.priority || 'Medium',
+          projectManagerUserId: managerRecord?.id || null,
+          managerName: managerRecord?.name || null,
+          managerPhone: managerRecord?.phone || null,
+          managerEmail: managerRecord?.email || null,
+          startDate: parseDateOrNull(b.startDate),
+          targetCompletionDate: parseDateOrNull(b.targetCompletionDate || b.endDate),
+          completionPercent: b.completionPercent ?? 0,
+          permitNumber: b.permitNumber || null,
+          contractor: b.contractor || null,
+          description: b.description || null,
+          milestones: {
+            create: defaultMilestones.map((m, idx) => ({
+              title: m.title,
+              status: m.status || 'Pending',
+              dueDate: parseDateOrNull(m.dueDate),
+              sortOrder: idx + 1,
+            })),
+          },
         },
-      },
-      include: {
-        projectManager: { select: { id: true, name: true, phone: true, email: true } },
-        milestones: true,
-      },
+        include: {
+          projectManager: { select: { id: true, name: true, phone: true, email: true } },
+          milestones: true,
+        },
+      });
     });
 
     return sendSuccess(res, { project: serializeProject(created) }, {}, 201);

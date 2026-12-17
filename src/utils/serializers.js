@@ -191,6 +191,10 @@ function summarizeRepairItems(items) {
   let estForKnownFinCents = 0;
   let estPendingCents = 0;
   let pendingFinalCostCount = 0;
+  let paidCents = 0;
+  let invoicedCents = 0;
+  let committedCents = 0;
+  let estimatedStatusCents = 0;
 
   for (const item of items) {
     const e = toCents(item.estimatedCost) ?? 0;
@@ -202,6 +206,16 @@ function summarizeRepairItems(items) {
     } else {
       finKnownCents += f;
       estForKnownFinCents += e;
+    }
+
+    if (item.status === 'Paid') {
+      paidCents += f ?? 0;
+    } else if (item.status === 'Invoiced') {
+      invoicedCents += f ?? 0;
+    } else if (item.status === 'Committed') {
+      committedCents += f ?? e;
+    } else if (item.status === 'Estimated') {
+      estimatedStatusCents += f ?? e;
     }
   }
 
@@ -215,6 +229,10 @@ function summarizeRepairItems(items) {
     totalVariance: centsToDecimalString(totalVarianceCents),
     pendingEstimatedTotal: centsToDecimalString(estPendingCents),
     knownVarianceTotal: centsToDecimalString(knownVarianceCents),
+    paidTotal: centsToDecimalString(paidCents),
+    invoicedTotal: centsToDecimalString(invoicedCents),
+    committedTotal: centsToDecimalString(committedCents),
+    estimatedStatusTotal: centsToDecimalString(estimatedStatusCents),
   };
 }
 
@@ -257,14 +275,23 @@ function formatMessageTimestamp(dt) {
   });
 }
 
-function serializeThread(thread) {
+function serializeThread(thread, userId) {
+  const lastReadAt = thread.readStates?.[0]?.lastReadAt
+    ? new Date(thread.readStates[0].lastReadAt)
+    : null;
+  const unread = (thread.messages || []).some((message) => {
+    if (message.senderUserId === userId) return false;
+    if (!lastReadAt) return true;
+    return new Date(message.createdAt) > lastReadAt;
+  });
+
   return {
     id: thread.id,
     subject: thread.subject,
     propertyId: thread.propertyId,
     projectId: thread.projectId || '',
     tag: thread.tag,
-    unread: false,
+    unread,
     messages: (thread.messages || [])
       .filter((m) => !m.deletedAt)
       .map((m) => ({
