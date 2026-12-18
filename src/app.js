@@ -17,11 +17,12 @@ function createApp() {
 
   // Strict CORS restricted to approved React frontend origins
   const allowedOrigins = new Set(
-    String(env.appOrigin || 'http://localhost:5173')
+    String(env.appOrigin || 'https://construction-live.netlify.app,http://localhost:5173')
       .split(',')
-      .map((s) => s.trim())
+      .map((s) => s.trim().replace(/\/+$/, ''))
       .filter(Boolean)
   );
+  allowedOrigins.add('https://construction-live.netlify.app');
   if (env.nodeEnv === 'development') {
     allowedOrigins.add('http://localhost:5173');
     allowedOrigins.add('http://localhost:5174');
